@@ -3,8 +3,7 @@
   ** 
   ** This file was automatically generated. 
   ** 1) Make all changes to `README.yaml` 
-  ** 2) Run `make init` (you only need to do this once)
-  ** 3) Run`make readme` to rebuild this file. 
+  ** 2) Run `tronador readme build` to rebuild this file.
   -->
 [![README Header][readme_header_img]][readme_header_link]
 
@@ -64,7 +63,7 @@ single `inputs.yaml` file in a Terragrunt hierarchy.
 | Subnets | Public, private, database (with RDS subnet group), and intra (isolated) tiers |
 | NAT | Managed NAT gateway (single or per-AZ, optional EIP reuse) **or** fck-nat NAT instance (Spot, standard, or high-volume alternat) |
 | Flow Logs | VPC Flow Logs to CloudWatch with configurable traffic type (ACCEPT / REJECT / ALL) and log retention |
-| VPC Endpoints | Default S3 Gateway endpoint; arbitrary additional Interface or Gateway endpoints with optional resource policy |
+| VPC Endpoints | Default S3 Gateway endpoint; arbitrary additional Interface or Gateway endpoints with optional resource policy. Gateway endpoints are associated with the private, database and intra route tables |
 | Network ACLs | Sensible default rule sets for every subnet tier; extra rules configurable per tier |
 | Security Groups | SSH admin and bastion security groups; VPN and internal CIDR access configurable |
 | Bastion Host | Optional EC2 bastion (ubuntu / amazon / centos / rhel), Docker pre-installed, SSM-managed, configurable state |
