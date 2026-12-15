@@ -41,7 +41,7 @@ introduction: |-
   | Subnets | Public, private, database (with RDS subnet group), and intra (isolated) tiers |
   | NAT | Managed NAT gateway (single or per-AZ, optional EIP reuse) **or** fck-nat NAT instance (Spot, standard, or high-volume alternat) |
   | Flow Logs | VPC Flow Logs to CloudWatch with configurable traffic type (ACCEPT / REJECT / ALL) and log retention |
-  | VPC Endpoints | Default S3 Gateway endpoint; arbitrary additional Interface or Gateway endpoints with optional resource policy |
+  | VPC Endpoints | Default S3 Gateway endpoint; arbitrary additional Interface or Gateway endpoints with optional resource policy. Gateway endpoints are associated with the private, database and intra route tables |
   | Network ACLs | Sensible default rule sets for every subnet tier; extra rules configurable per tier |
   | Security Groups | SSH admin and bastion security groups; VPN and internal CIDR access configurable |
   | Bastion Host | Optional EC2 bastion (ubuntu / amazon / centos / rhel), Docker pre-installed, SSM-managed, configurable state |
@@ -77,7 +77,9 @@ usage: |-
   Edit the values; all keys and inline comments are pre-populated.
 
   ```yaml
-  # Module configuration — fill in values then run: terragrunt apply
+  ## Module configuration. Fill in the values, then run terragrunt apply.
+  # Uncomment the keys you need. Keys left commented use the module defaults.
+  #
 
   vpc:                                          # (Required) VPC configuration
     cidr_block: "10.0.0.0/16"                  # (Required) CIDR block for the VPC, e.g. "10.0.0.0/16"
@@ -96,67 +98,96 @@ usage: |-
       database: []                              # (Optional) Database subnet CIDRs — also creates a DB subnet group. Default: []
       intra: []                                 # (Optional) Intra subnet CIDRs — isolated, no internet route. Default: []
 
-    subnet_names:                               # (Optional) Friendly names per tier, positionally matched. Default: all empty
-      public: []
-      private: []
-      database: []
+    subnet_names:                               # (Optional) Friendly names per tier, positionally matched to cidr lists. Default: all empty
+      public: []                                # (Optional) Names for public subnets. Default: []
+      private: []                               # (Optional) Names for private subnets. Default: []
+      database: []                              # (Optional) Names for database subnets. Default: []
 
     dhcp_option:                                # (Optional) DHCP options set for the VPC. Default: {}
-      dns:                                      # (Optional) DNS server IPs. Default: []
+      dns:                                      # (Optional) DNS server IP addresses. Default: []
         - "10.0.0.2"
-      domain:
+      domain:                                   # (Optional) Domain name settings. Default: {}
         name: "example.com"                     # (Optional) Domain name suffix for DHCP. Default: "sample.com"
 
     nat_gateway:                                # (Optional) Managed NAT gateway settings. Default: {}
       enabled: true                             # (Optional) Create NAT gateway(s). Default: true
-      single: true                              # (Optional) Single shared NAT gateway for all AZs. Default: true
-      reuse_eip: false                          # (Optional) Reuse pre-allocated Elastic IPs. Default: false
-      eip_ids: []                               # (Optional) EIP allocation IDs when reuse_eip=true. Default: []
+      single: true                              # (Optional) One shared NAT gateway for all AZs (false = one per AZ). Default: true
+      reuse_eip: false                          # (Optional) Reuse pre-allocated Elastic IPs from a dependency. Default: false
+      eip_ids: []                               # (Optional) EIP allocation IDs to use when reuse_eip=true. Default: []
 
     nat_instance:                               # (Optional) fck-nat instance — overrides nat_gateway when enabled. Default: {}
-      enabled: false                            # (Optional) Use NAT instance instead of gateway. Default: false
-      size: "t4g.micro"                         # (Optional) Instance type; arm64 recommended. Default: "t4g.micro"
-      allowed_cidrs: []                         # (Optional) CIDRs routed through the NAT instance. Default: []
-      spot: false                               # (Optional) Use Spot instance for cost savings. Default: false
-      high_volume: false                        # (Optional) Deploy high-throughput alternat solution. Default: false
+      enabled: false                            # (Optional) Use NAT instance instead of NAT gateway. Default: false
+      size: "t4g.micro"                         # (Optional) EC2 instance type; arm64 types recommended. Default: "t4g.micro"
+      allowed_cidrs: []                         # (Optional) CIDRs allowed to route through the NAT instance. Default: []
+      spot: false                               # (Optional) Use a Spot instance for cost savings. Default: false
+      high_volume: false                        # (Optional) Deploy the high-throughput alternat solution. Default: false
 
     flow_logs:                                  # (Optional) VPC Flow Logs to CloudWatch. Default: {}
-      type: "REJECT"                            # (Optional) Values: ACCEPT, REJECT, ALL. Default: "REJECT"
-      retention: 30                             # (Optional) CloudWatch log retention in days. Default: 30
+      type: "REJECT"                            # (Optional) Traffic to capture. Values: ACCEPT, REJECT, ALL. Default: "REJECT"
+      retention: 30                             # (Optional) CloudWatch log group retention in days. Default: 30
 
     vpn_gateway:                                # (Optional) Virtual Private Gateway. Default: {}
       enabled: false                            # (Optional) Attach a VGW to the VPC. Default: false
 
     route_tables:                               # (Optional) Route table behaviour overrides. Default: {}
-      multiple_intra: false                     # (Optional) One route table per intra subnet. Default: false
-      multiple_public: false                    # (Optional) One route table per public subnet. Default: false
-      intra_nat: false                          # (Optional) Route intra egress through NAT. Default: false
+      multiple_intra: false                     # (Optional) One route table per intra subnet instead of shared. Default: false
+      multiple_public: false                    # (Optional) One route table per public subnet instead of shared. Default: false
+      intra_nat: false                          # (Optional) Route intra subnet egress through the NAT gateway. Default: false
 
-    internal_allow_cidrs: []                    # (Optional) CIDRs allowed via ACLs and SSH SG. Default: []
+    # internal_allow_cidrs:                     # (Optional) CIDRs granted unrestricted access via ACLs and SSH SG. Default: [].
+      # - "10.0.0.0/8"
+      # - "172.16.0.0/12"
 
-    default_endpoint:
-      enabled: true                             # (Optional) Create default S3 Gateway endpoint. Default: true
+    default_endpoint:                           # (Optional) Default S3 Gateway VPC endpoint, associated with the private, database and intra route tables. Default: {}
+      enabled: true                             # (Optional) Create the S3 Gateway endpoint. Default: true
 
-    secrets_manager:
-      enabled: false                            # (Optional) Store bastion keys in Secrets Manager. Default: false
+    secrets_manager:                            # (Optional) Secrets Manager integration for bastion SSH keys. Default: {}
+      enabled: false                            # (Optional) Store bastion keypair in Secrets Manager. Default: false
 
-    acl_rules:                                  # (Optional) Extra ACL rules per tier (start at rule 1000). Default: {}
-      public: []
-      public_outbound: []
-      private: []
+    acl_rules:                                  # (Optional) Extra network ACL rules per subnet tier (rule numbers start at 1000). Default: {}
+      # public:                                 # (Optional) Extra inbound ACL rules for public subnets. Default: [].
+        # - cidr_block: "203.0.113.10/32"       # (Required) Target CIDR block.
+          # from_port: 22                       # (Optional) Start of port range. Default: 0.
+          # to_port: 22                         # (Optional) End of port range. Default: 0.
+          # protocol: "tcp"                     # (Required) Values: tcp, udp, icmp, -1 (all).
+          # rule_action: "allow"                # (Required) Values: allow, deny.
+      public_outbound: []                       # (Optional) Extra outbound ACL rules for public subnets. Default: []
+      private: []                               # (Optional) Extra inbound ACL rules for private subnets. Default: []
 
-  bastion:                                      # (Optional) Bastion host configuration. Default: {}
-    create: false                               # (Optional) Create bastion host. Default: false
+  bastion:                                      # (Optional) Bastion host configuration. Default: {} (no bastion)
+    create: false                               # (Optional) Create a bastion EC2 host in the first public subnet. Default: false
     vm_size: "t3a.micro"                        # (Optional) EC2 instance type. Default: "t3a.micro"
-    disk_size: 10                               # (Optional) Root EBS size in GB. Default: 10
-    state: "stopped"                            # (Optional) Values: running, stopped. Default: "stopped"
-    vendor: "ubuntu"                            # (Optional) Values: ubuntu, amazon, centos, rhel. Default: "ubuntu"
-    docker_version: "26.0"                      # (Optional) Docker version to install. Default: "26.0"
-    devops_accelerator: false                   # (Optional) Publish metadata to SSM for DevOps Accelerator. Default: false
-    extra_iam: []                               # (Optional) Extra IAM policy statements for the bastion role. Default: []
+    disk_size: 10                               # (Optional) Root EBS volume size in GB. Default: 10
+    state: "stopped"                            # (Optional) Desired instance state. Values: running, stopped. Default: "stopped"
+    vendor: "ubuntu"                            # (Optional) OS vendor for AMI. Values: ubuntu, amazon, centos, rhel. Default: "ubuntu"
+    docker_version: "26.0"                      # (Optional) Docker engine version to install via cloud-init. Default: "26.0"
+    devops_accelerator: false                   # (Optional) Publish instance metadata to SSM for DevOps Accelerator. Default: false
+    # extra_iam:                                # (Optional) Extra IAM policy statement objects for the bastion role. Default: [].
+      # - sid: "ExtraS3Access"                  # (Optional) Statement ID.
+        # effect: "Allow"                       # (Optional) Values: Allow, Deny. Default: Allow.
+        # actions:                              # (Required) IAM action strings.
+          # - "s3:GetObject"
+        # resources:                            # (Required) ARN strings.
+          # - "arn:aws:s3:::my-bucket/*"
 
-  vpn_accesses: []                              # (Optional) CIDRs for VPN/SSH access to bastion and ACLs. Default: []
-  endpoint_services: []                         # (Optional) Additional VPC endpoint services. Default: []
+  # vpn_accesses:                               # (Optional) CIDRs for VPN/external SSH access to bastion and public ACLs. Default: [].
+    # - "203.0.113.10/32"
+
+  ## Additional VPC endpoints, created next to the default S3 Gateway endpoint.
+  # * Gateway endpoints (s3, dynamodb) are associated with the private, database and intra route tables.
+  # * Interface endpoints (all other services) get one network interface in each private or intra subnet.
+  # * Names must be unique. An entry named s3 replaces the default S3 Gateway endpoint.
+  #
+  # endpoint_services:                          # (Optional) Additional VPC endpoint services. Default: [].
+    # - name: "dynamodb"                        # (Required) AWS service short name, e.g. dynamodb, ssm, ecr.api.
+      # type: "Gateway"                         # (Optional) Endpoint type. Values: Interface, Gateway. Default: Interface.
+      # policy: true                            # (Optional) Only accept requests coming from this VPC. Default: false.
+    # - name: "ssm"                             # (Required) AWS service short name.
+      # type: "Interface"                       # (Optional) Endpoint type. Values: Interface, Gateway. Default: Interface.
+      # subnets: "private"                      # (Optional) Interface only. Subnet tier to use. Values: private, intra. Default: private.
+      # private_dns: true                       # (Optional) Interface only. Resolve the public service name to this endpoint; without it clients must use the endpoint URL. Default: false.
+      # dns_only_for_inbound: false             # (Optional) Interface only. Private DNS only for Route 53 inbound resolver queries; needs private_dns and a Gateway endpoint for the same service. Default: unset.
+      # policy: false                           # (Optional) Only accept requests coming from this VPC. Default: false.
   ```
 
   ---
@@ -214,6 +245,35 @@ usage: |-
     extra_tags = local.tags
   }
   ```
+
+  ---
+
+  ## VPC endpoints
+
+  | Type | Services | How it connects |
+  |---|---|---|
+  | Gateway | `s3` (created by default), `dynamodb` | Routes added to every private, database and intra route table. Public route tables are not associated |
+  | Interface | All other services, e.g. `ssm`, `ecr.api` | One network interface per private subnet, or per intra subnet with `subnets: intra` |
+
+  - Set `private_dns: true` on Interface endpoints so clients reach them through the
+    public service name. Without it, clients must be given the endpoint URL.
+  - `policy: true` only accepts requests that come from this VPC.
+  - The network ACL of the database subnets only allows inbound traffic from the VPC CIDR
+    and `internal_allow_cidrs`, so replies from S3 and DynamoDB are still blocked there.
+
+  ### Upgrading from v1.5.6 or earlier
+
+  Earlier versions created Gateway endpoints without route tables, so traffic kept going
+  through NAT. The upgrade updates those endpoints in place. Check the following first:
+
+  - **Open connections** to S3 and DynamoDB can drop when the routes are added. Apply it in
+    a maintenance window.
+  - **Bucket policies that allow the NAT public IP** (`aws:SourceIp`) stop matching. Use
+    `aws:SourceVpc` or `aws:SourceVpce` instead.
+  - **Another endpoint for the same service** on these route tables makes the apply fail
+    with a route conflict. Remove it first.
+  - **Route tables associated by hand** with these endpoints, such as public ones, are
+    disassociated unless they are private, database or intra tables of this module.
 
 examples: |-
   ### Minimal — private subnets only, single NAT gateway, no bastion
@@ -298,8 +358,11 @@ examples: |-
     - "203.0.113.10/32"
   endpoint_services:
     - name: ssm
+      private_dns: true    # SSM Agent and SDKs use the public service names
     - name: ssmmessages
+      private_dns: true
     - name: ec2messages
+      private_dns: true
   ```
 
   ---

@@ -14,15 +14,14 @@
 #   state: "stopped"               # (Optional) Desired instance state. Values: running, stopped. Default: "stopped"
 #   vendor: "ubuntu"               # (Optional) OS vendor for AMI selection. Values: ubuntu, amazon, centos, rhel. Default: "ubuntu"
 #   docker_version: "26.0"         # (Optional) Docker engine version to install via cloud-init. Default: "26.0"
-#   devops_accelerator: false      # (Optional) Publish bastion instance-id, key, and SG to SSM Parameter Store
-#                                  #            for use with CloudOps Works DevOps Accelerator. Default: false
-#   extra_iam: []                  # (Optional) Additional IAM policy statement objects attached to the bastion role. Default: []
-#   #  - sid: "ExtraS3Access"      #   sid: (Optional) Statement ID
-#   #    effect: "Allow"           #   effect: (Optional) Values: Allow, Deny. Default: Allow
-#   #    actions:                  #   actions: (Required) List of IAM action strings
-#   #      - "s3:GetObject"
-#   #    resources:                #   resources: (Required) List of ARN strings
-#   #      - "arn:aws:s3:::my-bucket/*"
+#   devops_accelerator: false      # (Optional) Publish bastion instance-id, key, and SG to SSM Parameter Store for the DevOps Accelerator. Default: false
+#   extra_iam:                                # (Optional) Extra IAM policy statement objects for the bastion role. Default: [].
+#     - sid: "ExtraS3Access"                  # (Optional) Statement ID.
+#       effect: "Allow"                       # (Optional) Values: Allow, Deny. Default: Allow.
+#       actions:                              # (Required) IAM action strings.
+#         - "s3:GetObject"
+#       resources:                            # (Required) ARN strings.
+#         - "arn:aws:s3:::my-bucket/*"
 variable "bastion" {
   description = "Bastion host configuration. All attributes optional; omit the entire block or set create=false to skip. Default: {}"
   type = object({

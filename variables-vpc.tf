@@ -51,18 +51,20 @@
 #     multiple_intra: false                     # (Optional) One route table per intra subnet. Default: false
 #     multiple_public: false                    # (Optional) One route table per public subnet. Default: false
 #     intra_nat: false                          # (Optional) Route intra subnet egress via NAT. Default: false
-#   internal_allow_cidrs: []                    # (Optional) CIDRs allowed unrestricted access via ACLs and SSH SG. Default: []
-#   default_endpoint:                           # (Optional) Default S3 Gateway endpoint. Default: {}
+#   internal_allow_cidrs:                     # (Optional) CIDRs granted unrestricted access via ACLs and SSH SG. Default: [].
+#     - "10.0.0.0/8"
+#     - "172.16.0.0/12"
+#   default_endpoint:                           # (Optional) Default S3 Gateway VPC endpoint, associated with the private, database and intra route tables. Default: {}
 #     enabled: true                             # (Optional) Create the default S3 Gateway VPC endpoint. Default: true
 #   secrets_manager:                            # (Optional) Secrets Manager integration for bastion keys. Default: {}
 #     enabled: false                            # (Optional) Store bastion SSH keys in Secrets Manager. Default: false
 #   acl_rules:                                  # (Optional) Extra network ACL rules appended per tier (rule numbers start at 1000). Default: {}
-#     public: []                                # (Optional) Extra inbound rules for public subnets. Default: []
-#     #  - cidr_block: "203.0.113.10/32"        #   cidr_block: (Required) Target CIDR
-#     #    from_port: 22                         #   from_port: (Optional) Start of port range. Default: 0
-#     #    to_port: 22                           #   to_port: (Optional) End of port range. Default: 0
-#     #    protocol: "tcp"                       #   protocol: (Required) IP protocol. Values: tcp, udp, icmp, -1 (all)
-#     #    rule_action: "allow"                  #   rule_action: (Required) Values: allow, deny
+#     public:                                 # (Optional) Extra inbound ACL rules for public subnets. Default: [].
+#       - cidr_block: "203.0.113.10/32"       # (Required) Target CIDR block.
+#         from_port: 22                       # (Optional) Start of port range. Default: 0.
+#         to_port: 22                         # (Optional) End of port range. Default: 0.
+#         protocol: "tcp"                     # (Required) Values: tcp, udp, icmp, -1 (all).
+#         rule_action: "allow"                # (Required) Values: allow, deny.
 #     public_outbound: []                       # (Optional) Extra outbound rules for public subnets. Default: []
 #     private: []                               # (Optional) Extra inbound rules for private subnets. Default: []
 variable "vpc" {
@@ -163,23 +165,31 @@ variable "vpc" {
   }
 }
 
-# vpn_accesses:        # (Optional) CIDR blocks for VPN/external SSH access to bastion and public ACLs. Default: []
-# #  - "203.0.113.10/32"
+# vpn_accesses:                               # (Optional) CIDRs for VPN/external SSH access to bastion and public ACLs. Default: [].
+#   - "203.0.113.10/32"
 variable "vpn_accesses" {
   description = "CIDR blocks permitted for VPN/external SSH access to the bastion and public network ACLs. Default: []"
   type        = list(string)
   default     = []
 }
 
-# endpoint_services:   # (Optional) Additional VPC endpoint services beyond the default S3 gateway. Default: []
-# #  - name: ssm
-# #  - name: ssmmessages
-# #  - name: ec2messages
-# #  - name: dynamodb
-# #    type: Gateway    # (Optional) Endpoint type. Values: Interface, Gateway. Default: Interface
-# #    policy: true     # (Optional) Attach a deny-external-traffic policy. Default: false
+## Additional VPC endpoints, created next to the default S3 Gateway endpoint.
+# * Gateway endpoints (s3, dynamodb) are associated with the private, database and intra route tables.
+# * Interface endpoints (all other services) get one network interface in each private or intra subnet.
+# * Names must be unique. An entry named s3 replaces the default S3 Gateway endpoint.
+#
+# endpoint_services:                          # (Optional) Additional VPC endpoint services. Default: [].
+#   - name: "dynamodb"                        # (Required) AWS service short name, e.g. dynamodb, ssm, ecr.api.
+#     type: "Gateway"                         # (Optional) Endpoint type. Values: Interface, Gateway. Default: Interface.
+#     policy: true                            # (Optional) Only accept requests coming from this VPC. Default: false.
+#   - name: "ssm"                             # (Required) AWS service short name.
+#     type: "Interface"                       # (Optional) Endpoint type. Values: Interface, Gateway. Default: Interface.
+#     subnets: "private"                      # (Optional) Interface only. Subnet tier to use. Values: private, intra. Default: private.
+#     private_dns: true                       # (Optional) Interface only. Resolve the public service name to this endpoint; without it clients must use the endpoint URL. Default: false.
+#     dns_only_for_inbound: false             # (Optional) Interface only. Private DNS only for Route 53 inbound resolver queries; needs private_dns and a Gateway endpoint for the same service. Default: unset.
+#     policy: false                           # (Optional) Only accept requests coming from this VPC. Default: false.
 variable "endpoint_services" {
-  description = "Additional VPC endpoint services to create beyond the default S3 gateway endpoint. Default: []"
+  description = "(Optional) Additional VPC endpoint services to create beyond the default S3 gateway endpoint. Default: []"
   type        = any
   default     = []
 }
